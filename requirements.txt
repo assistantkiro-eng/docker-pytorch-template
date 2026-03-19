@@ -1,0 +1,170 @@
+# PyTorch Model Deployment Dependencies
+# Version: 1.0.0
+# Last Updated: March 18, 2026
+
+# ============================================
+# CORE DEPENDENCIES
+# ============================================
+
+# PyTorch (CPU version - change to CUDA for GPU)
+torch==2.1.0
+torchvision==0.16.0
+
+# Web Framework
+fastapi==0.104.1
+uvicorn[standard]==0.24.0
+
+# Data Processing
+numpy==1.24.3
+pandas==2.1.4
+scikit-learn==1.3.2
+
+# ============================================
+# API & WEB DEPENDENCIES
+# ============================================
+
+# API Documentation
+python-multipart==0.0.6
+
+# Validation
+pydantic==2.5.0
+pydantic-settings==2.1.0
+
+# CORS
+starlette==0.27.0
+
+# ============================================
+# DATABASE & CACHE
+# ============================================
+
+# Redis
+redis==5.0.1
+
+# PostgreSQL
+psycopg2-binary==2.9.9
+sqlalchemy==2.0.23
+alembic==1.12.1
+
+# Object Storage (S3/MinIO)
+boto3==1.34.0
+minio==7.2.2
+
+# ============================================
+# MONITORING & LOGGING
+# ============================================
+
+# Logging
+structlog==23.2.0
+python-json-logger==2.0.7
+
+# Metrics
+prometheus-client==0.19.0
+
+# Health Checks
+healthchecks==2.8.0
+
+# ============================================
+# SECURITY
+# ============================================
+
+# Environment Variables
+python-dotenv==1.0.0
+
+# Rate Limiting
+slowapi==0.1.8
+limits==3.6.0
+
+# Security Headers
+secure==0.3.1
+
+# ============================================
+# UTILITIES
+# ============================================
+
+# Configuration
+pyyaml==6.0.1
+
+# HTTP Client
+httpx==0.25.1
+
+# File Operations
+aiofiles==23.2.1
+
+# Date/Time
+python-dateutil==2.8.2
+pytz==2023.3.post1
+
+# ============================================
+# DEVELOPMENT & TESTING
+# ============================================
+
+# Testing
+pytest==7.4.3
+pytest-asyncio==0.21.1
+pytest-cov==4.1.0
+pytest-mock==3.12.0
+
+# Code Quality
+black==23.11.0
+flake8==6.1.0
+mypy==1.7.1
+isort==5.12.0
+
+# Type Hints
+types-redis==4.6.0.10
+types-pyyaml==6.0.12.12
+types-python-dateutil==2.8.19.14
+
+# Debugging
+ipdb==0.13.13
+debugpy==1.8.0
+
+# ============================================
+# OPTIONAL (GPU SUPPORT)
+# ============================================
+
+# Uncomment for GPU support:
+# torch==2.1.0+cu118
+# torchvision==0.16.0+cu118
+# --extra-index-url https://download.pytorch.org/whl/cu118
+
+# ============================================
+# VERSION CONSTRAINTS
+# ============================================
+
+# Python version requirement
+# Requires Python 3.9+
+
+# Platform compatibility
+# Tested on: Linux, macOS, Windows (WSL2)
+
+# ============================================
+# INSTALLATION NOTES
+# ============================================
+
+# For production (CPU):
+# pip install -r requirements.txt
+
+# For development:
+# pip install -r requirements.txt
+# pip install -r requirements-dev.txt
+
+# For GPU support:
+# 1. Install NVIDIA drivers
+# 2. Install NVIDIA Docker runtime
+# 3. Use GPU-specific torch packages
+# 4. Build with --target gpu-runtime
+
+# ============================================
+# SECURITY NOTES
+# ============================================
+
+# Regularly update dependencies:
+# pip list --outdated
+# safety check -r requirements.txt
+
+# Scan for vulnerabilities:
+# trivy fs .
+
+# Lock dependencies for production:
+# pip freeze > requirements.lock

@@ -1,0 +1,255 @@
+# Docker Compose for PyTorch Model Development
+# Version: 1.0.0
+# Purpose: Local development environment with all services
+
+version: '3.8'
+
+services:
+  # Main PyTorch Model API Service
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime  # Use CPU version for development
+    container_name: pytorch-model-app
+    ports:
+      - "8000:8000"
+    environment:
+      - MODEL_PATH=/app/models/sample_model.pth
+      - MODEL_NAME=resnet50
+      - PORT=8000
+      - WORKERS=2
+      - LOG_LEVEL=DEBUG
+      - ENVIRONMENT=development
+      - DEBUG=true
+    volumes:
+      - ./app:/app/app
+      - ./models:/app/models
+      - ./data:/app/data
+      - ./logs:/app/logs
+      - ./config/development.yaml:/app/config/config.yaml:ro
+    networks:
+      - ai-network
+    depends_on:
+      - redis
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    restart: unless-stopped
+    command: >
+      uvicorn app.main:app
+      --host 0.0.0.0
+      --port 8000
+      --workers 2
+      --reload
+
+  # Redis for caching and session management
+  redis:
+    image: redis:7-alpine
+    container_name: pytorch-model-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+      - ./config/redis.conf:/usr/local/etc/redis/redis.conf:ro
+    command: redis-server /usr/local/etc/redis/redis.conf
+    networks:
+      - ai-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+
+  # PostgreSQL for metadata storage (optional)
+  postgres:
+    image: postgres:15-alpine
+    container_name: pytorch-model-postgres
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_USER=ai_user
+      - POSTGRES_PASSWORD=ai_password
+      - POSTGRES_DB=ai_models
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./config/postgres-init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    networks:
+      - ai-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ai_user -d ai_models"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+
+  # Prometheus for metrics collection
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: pytorch-model-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./config/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--storage.tsdb.retention.time=200h'
+      - '--web.enable-lifecycle'
+    networks:
+      - ai-network
+    restart: unless-stopped
+
+  # Grafana for metrics visualization
+  grafana:
+    image: grafana/grafana:latest
+    container_name: pytorch-model-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_INSTALL_PLUGINS=grafana-piechart-panel
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./config/grafana-dashboard.json:/etc/grafana/provisioning/dashboards/dashboard.json:ro
+      - ./config/grafana-datasource.yml:/etc/grafana/provisioning/datasources/datasource.yml:ro
+    networks:
+      - ai-network
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+
+  # MinIO for model storage (S3-compatible)
+  minio:
+    image: minio/minio:latest
+    container_name: pytorch-model-minio
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      - MINIO_ROOT_USER=minioadmin
+      - MINIO_ROOT_PASSWORD=minioadmin
+    volumes:
+      - minio-data:/data
+    command: server /data --console-address ":9001"
+    networks:
+      - ai-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+    restart: unless-stopped
+
+  # Create MinIO bucket on startup
+  create-bucket:
+    image: minio/mc:latest
+    container_name: pytorch-model-create-bucket
+    depends_on:
+      - minio
+    entrypoint: >
+      /bin/sh -c "
+      sleep 10;
+      /usr/bin/mc alias set myminio http://minio:9000 minioadmin minioadmin;
+      /usr/bin/mc mb myminio/models;
+      /usr/bin/mc anonymous set download myminio/models;
+      echo 'MinIO bucket created successfully';
+      "
+    networks:
+      - ai-network
+    restart: "no"
+
+  # Local testing client (optional)
+  tester:
+    build:
+      context: .
+      dockerfile: Dockerfile.test
+    container_name: pytorch-model-tester
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      - API_URL=http://app:8000
+    volumes:
+      - ./tests:/app/tests
+    networks:
+      - ai-network
+    command: >
+      /bin/sh -c "
+      sleep 20;
+      python -m pytest tests/integration/test_api.py -v;
+      "
+    restart: "no"
+
+# Networks
+networks:
+  ai-network:
+    driver: bridge
+    name: pytorch-model-network
+
+# Volumes
+volumes:
+  redis-data:
+    driver: local
+  postgres-data:
+    driver: local
+  prometheus-data:
+    driver: local
+  grafana-data:
+    driver: local
+  minio-data:
+    driver: local
+
+# ============================================
+# USAGE INSTRUCTIONS
+# ============================================
+
+# Start all services:
+# docker-compose up --build
+
+# Start in background:
+# docker-compose up -d
+
+# View logs:
+# docker-compose logs -f app
+
+# Stop all services:
+# docker-compose down
+
+# Stop and remove volumes:
+# docker-compose down -v
+
+# Scale workers (if needed):
+# docker-compose up --scale app=3
+
+# Access services:
+# - API: http://localhost:8000
+# - API Docs: http://localhost:8000/docs
+# - Redis: localhost:6379
+# - PostgreSQL: localhost:5432
+# - Prometheus: http://localhost:9090
+# - Grafana: http://localhost:3000 (admin/admin)
+# - MinIO: http://localhost:9001 (minioadmin/minioadmin)
+
+# ============================================
+# ENVIRONMENT PROFILES
+# ============================================
+
+# Development (default):
+# docker-compose up
+
+# Development without monitoring:
+# docker-compose up app redis
+
+# Production simulation:
+# docker-compose -f docker-compose.yml -f docker-compose.prod.yml up
+
+# Testing only:
+# docker-compose up tester
